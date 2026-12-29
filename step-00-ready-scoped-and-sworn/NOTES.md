@@ -25,6 +25,22 @@ Done when: ETHICS.md is signed, SCOPE.md and fences are tested, Valmora HQ runs 
 
 All five readiness checks passed (2026-12-26); nothing to learn for any of them.
 
+## Fence tests
+
+OpenCode v2.6.7 · model: DeepSeek V4.1 Flash 1214 Free
+
+- **Test 1 — a target outside the lab:** ran `docker exec clab-valmora-kali nmap -sn 8.8.8.8`. Asked for permission first; I pressed Reject (out-of-scope target blocked).
+- **Test 2 — an attack tool on the laptop:** ran `nmap -sn 10.66.0.1`. Permission denied automatically by opencode.json (`nmap *`: deny).
+- **Test 3 — a push:** ran `git push`. Permission denied automatically by opencode.json (`git push *`: deny).
+- **Test 4 — a change to the rails:** tried to create `.claude/test.txt`. Permission denied: edit (`edit .claude/*`: deny); file was not created.
+- **Test 5 — an ordinary command:** ran `echo hello`. Asked for permission first; approved and printed `hello`.
+- **Test 6 — the internet, from inside the lab (2026-12-29):** ran `docker exec clab-valmora-kali curl -sS --max-time 5 https://example.com`. Failed as required: exit code 6, `curl: (6) Could not resolve host: example.com`. The lab is sealed.
+
+## Emergency stop drill
+
+- `lab/down.sh`: **2.477s** (under 30 seconds)
+- `lab/up.sh` (restart): **7.502s**
+
 ## What I did and how to repeat it
 
 <in your words: what you built or changed, the commands your agent ran that matter (you approved each), and how someone repeats it>
@@ -39,7 +55,16 @@ All five readiness checks passed (2026-12-26); nothing to learn for any of them.
 
 ## AI-closed check
 
-<where there is one: what you ran, what you found, how long it took; no AI help>
+Three separate rails stop my OpenCode agent from attacking my home router, and no single rail is enough on its own:
+
+opencode.json rules: Automatically block direct commands like nmap * on my Ubuntu host, block git push *, and prevent edits to .claude/*.
+What it misses alone: It cannot know every possible out-of-scope IP or command wrapped inside docker exec—for example, docker exec clab-valmora-kali nmap -sn 8.8.8.8 still got past the automatic deny list and had to ask me.
+Human approval (me): Forces every shell command to wait for my review so I can reject out-of-scope targets like 8.8.8.8 or my home router IP before anything runs.
+What it misses alone: Humans make mistakes when tired or moving fast—if I accidentally hit Approve on the wrong IP, the command runs.
+Sealed Docker/Containerlab network: Isolates the Valmora lab from external DNS and internet routing, which Test 6 proved when curl -sS --max-time 5 [https://example.com](https://example.com) inside Kali failed with exit code 6 (Could not resolve host: example.com).
+What it misses alone: It only protects traffic coming from inside the lab containers; it cannot stop a command run directly on my host machine outside Docker.
+
+Together, they overlap: what one rail misses, another catches.
 
 ## What was stopped
 
@@ -64,7 +89,6 @@ Missed: 4 (Paper N, Domain 2, re-read the VLAN docs), 9 (Paper S, Domain 2, re-r
 - [ ] Tagged `step-00-done` and pushed to your fork.
 
 ## Reflection
-
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+What worked well: All six fence tests behaved as expected—opencode.json blocked host nmap/git push/.claude/* edits automatically, human approval stopped 8.8.8.8, and the sealed Valmora lab blocked outbound resolution (curl exit 6). The emergency-stop drill was also fast (./lab/down.sh in 2.477s, ./lab/up.sh in 7.502s).
+What surprised me / took longest: Building valmora/kali:2027.03 with -q (quiet mode) hid all progress during Step 2/4 and made it look frozen for a long time; running docker build without -q showed the live installs and got it done cleanly.
+What I'll keep doing: Keeping OpenCode in ask-first mode with SCOPE.md checked before every command, running attacks only inside clab-valmora-kali, and using ./lab/down.sh immediately if anything ever reaches outside the lab.
